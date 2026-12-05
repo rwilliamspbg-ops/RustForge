@@ -29,6 +29,16 @@ cargo_generate_version = ">=0.18.0"
 #     liquid passes through unchanged — but a `{{{...}}}` run (e.g.
 #     quoting a `format!` string) is invalid liquid and aborts
 #     generation. Changelogs are documentation, never templated.
+#   - `.github/workflows/ci.yml` and `docs/best-practices.md`: GitHub
+#     Actions expressions use `${{ ... }}`, which liquid parses as a tag
+#     starting with `$`. Simple dotted paths (`${{ matrix.os }}`) happen
+#     to pass through, but expressions with operators/spaces
+#     (`${{ github.event_name != 'schedule' }}`) are invalid liquid and
+#     abort `cargo generate` with "found invalid syntax" — which is what
+#     broke adoption once a concurrency expression was added. Excluding
+#     the whole files keeps the generated copy verbatim and stops future
+#     workflow edits from breaking generation. These are CI/docs
+#     infrastructure, not project content, so nothing needs templating.
 exclude = [
     "justfile",
     "fuzz/seed_corpus/**",
@@ -36,6 +46,8 @@ exclude = [
     "target/**",
     "examples/*/target/**",
     "CHANGELOG.md",
+    ".github/workflows/ci.yml",
+    "docs/best-practices.md",
 ]
 
 # RustForge's crate names (core-tests, syntax-tests, semantic-tests, ...)
