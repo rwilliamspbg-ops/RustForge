@@ -222,25 +222,30 @@ jobs:
           components: llvm-tools-preview
       - uses: taiki-e/install-action@cargo-llvm-cov
       - uses: Swatinem/rust-cache@v2
+      # LCOV first. cargo-llvm-cov's report runs clear the shared
+      # `target/llvm-cov` directory, so generating the HTML before the
+      # LCOV run leaves the upload step with nothing to archive — CI
+      # showed the verify step passing, then the LCOV run removing
+      # `target/llvm-cov/html` before upload. LCOV is the
+      # machine-readable format consumed by coverage services (codecov,
+      # coveralls, ...) and anything that diffs coverage
+      # programmatically; a second instrumented run is the cost of
+      # having both formats, and a fresh copy can drop either.
+      - name: generate lcov report
+        run: cargo llvm-cov --workspace --all-features --doctests --lcov --output-path lcov.info
+      # HTML last so it is the final report written. `--output-dir` is
+      # pinned explicitly (default is `target/llvm-cov`, whose `html`
+      # subdirectory `--html` writes to) so the artifact path below can't
+      # silently drift if a future cargo-llvm-cov changes its default
+      # layout. A local run of this exact command produces
+      # `target/llvm-cov/html/index.html`.
       - name: generate coverage report
-        # `--output-dir` is pinned explicitly (default is `target/llvm-cov`,
-        # whose `html` subdirectory `--html` writes to) so the artifact path
-        # below can't silently drift if a future cargo-llvm-cov changes its
-        # default layout. A local run of the exact command produces
-        # `target/llvm-cov/html/index.html`.
         run: cargo llvm-cov --workspace --all-features --doctests --html --output-dir target/llvm-cov
       # Fail here, not at upload, if the report is missing: a coverage run
       # that silently produces no HTML is a broken promise, and a missing
       # artifact is exactly what `if-no-files-found: error` should surface.
       - name: verify coverage HTML report
         run: test -f target/llvm-cov/html/index.html
-      # LCOV is the standard machine-readable coverage format — consumed
-      # by coverage services (codecov, coveralls, ...) and anything that
-      # wants to diff coverage programmatically instead of reading HTML.
-      # A second instrumented run is the cost of having both formats; a
-      # fresh copy of this template can drop either format's run.
-      - name: generate lcov report
-        run: cargo llvm-cov --workspace --all-features --doctests --lcov --output-path lcov.info
       - name: upload coverage report
         uses: actions/upload-artifact@v7
         with:
