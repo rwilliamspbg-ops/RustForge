@@ -6,6 +6,46 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- `deny` CI job failed on every push because `Cargo.lock` pinned
+  `pin-project-lite 0.2.17`, which was yanked and therefore rejected by
+  `cargo-deny` (advisories: yanked). Updated to 0.2.19, the latest
+  compatible release; no direct dependency changed.
+
+### Changed
+
+- `udeps` CI job is explicitly informational now: the check runs with
+  `set +e`, and its exit code plus output (last 60 lines) go to the job
+  summary. It neither fails the workflow nor emits the yellow "continued
+  error" annotation that a `continue-on-error: true` step produces. A
+  missing `cargo-udeps` install is reported the same way instead of
+  failing the job.
+- `coverage` CI job pins `--output-dir target/llvm-cov`, verifies
+  `target/llvm-cov/html/index.html` exists, and uploads with
+  `if-no-files-found: error`. A coverage run that stops producing HTML
+  now fails loudly instead of silently publishing no artifact.
+- Added `concurrency` cancellation for superseded runs on the same ref;
+  scheduled runs are never cancelled.
+
+### Docs
+
+- Added a "Template Forge" section to `README.md` covering the three
+  adoption paths — GitHub **Use this template**, `cargo generate`, and
+  copying `Cargo.toml` + `crates/` into an existing workspace — plus the
+  `just adopt-test` / CI `adoption` contract that keeps them honest.
+- `scripts/check.sh` now uses the explicit feature list from CI's `test`
+  job (everything except `compile-fail`) and runs trybuild on stable
+  only, matching the `trybuild` job. CONTRIBUTING.md and the PR template
+  were updated to the same commands.
+- Corrected the README/MSRV claims: the default `cargo test --workspace`
+  has no extra *runtime* dependencies but does build
+  `performance-tests`' Criterion dev-dependency (dev-dependencies can't
+  be feature-gated), and the committed v4 `Cargo.lock` is unreadable by
+  Cargo 1.75 — the `msrv` job regenerates it and excludes
+  `performance-tests` from its test step because Criterion resolves
+  edition2024 `clap_lex`. Documented the local equivalent instead of
+  implying full 1.75 `cargo test --workspace` support.
 ## [1.1.0] - 2026-10-14
 
 **RustForge 1.1.0** — Phases 2 and 3 from

@@ -12,14 +12,16 @@ easy to lift out and drop into an adopter's own project.
 Before opening a pull request:
 
 - [ ] `cargo fmt --all --check` passes.
-- [ ] `cargo clippy --workspace --all-targets --all-features -- -D warnings` passes.
-- [ ] `cargo test --workspace --all-features` passes.
+- [ ] `cargo clippy --workspace --all-targets --features async,no_std,perf,fuzz,edge,snapshot -- -D warnings` passes.
+- [ ] `cargo test --workspace --features async,no_std,perf,fuzz,edge,snapshot` passes.
 - [ ] If you touched `syntax-tests`' UI fixtures, `cargo test -p syntax-tests
-      --features compile-fail` passes on **stable**. (CI's multi-toolchain
+      --features compile-fail` passes on **stable**. CI's multi-toolchain
       `test` job deliberately excludes `compile-fail` from its
-      `--all-features`-equivalent run — see `ci/README.md` — so this needs
-      a separate local check; `scripts/check.sh` uses `--all-features` and
-      covers it too, as long as you run it on stable.)
+      feature list — trybuild asserts on rustc's exact diagnostic text,
+      which drifts between channels — and runs it in a stable-only
+      `trybuild` job instead (see `ci/README.md`). `scripts/check.sh`
+      mirrors this: explicit feature list, plus trybuild only on stable.
+      Do not use `--all-features` on beta/nightly for this check.
 - [ ] New optional tooling (e.g. `criterion`, `proptest`, `tokio`, `trybuild`)
       stays behind a Cargo feature so default `cargo test --workspace`
       remains fast and dependency-light, and is pinned to an MSRV-compatible
@@ -74,7 +76,10 @@ Before opening a pull request:
 ## Local Script Shortcuts
 
 - `scripts/check.sh` mirrors the CI `fmt` + `clippy` + `test` + `doc` gate
-  (plus `cargo-deny`, if installed).
+  using the explicit feature list CI's `test` job uses (everything except
+  `compile-fail`), runs trybuild on stable only, and adds
+  `cargo-deny` when installed. It is the stable-oriented gate; on
+  beta/nightly expect the trybuild step to be skipped, not the rest.
 - `scripts/coverage.sh` runs `cargo llvm-cov` and writes an HTML report.
 - Both are also available as [`just`](https://github.com/casey/just)
   recipes (`just check`, `just coverage`), alongside recipes for nextest,

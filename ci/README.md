@@ -66,8 +66,14 @@ CI helpers and notes for running fmt, clippy, tests, and optional nightly jobs.
   `[workspace]` table), so it's never part of the main `cargo test
   --workspace` run.
 - **`coverage` job** — runs on nightly (needed for `--doctests`, below):
-  `cargo llvm-cov --workspace --all-features --doctests --html`, uploaded
-  as a build artifact. `--doctests` counts the `///` examples toward
+  `cargo llvm-cov --workspace --all-features --doctests --html
+  --output-dir target/llvm-cov`, uploaded as the `coverage-html`
+  artifact. The output directory is pinned explicitly (the default is
+  `target/llvm-cov`, with `--html` writing to its `html` subdirectory),
+  and a `verify coverage HTML report` step fails the job if
+  `target/llvm-cov/html/index.html` is absent; the upload also uses
+  `if-no-files-found: error`, so a report that silently stops being
+  produced is a loud failure rather than a green run with no artifact. `--doctests` counts the `///` examples toward
   coverage too, not just `#[test]`s — it's implemented via rustdoc's
   unstable `--persist-doctests`, which only the nightly compiler accepts.
   Informational — doesn't gate merges on a threshold; see
@@ -78,19 +84,33 @@ CI helpers and notes for running fmt, clippy, tests, and optional nightly jobs.
   Also has an optional, off-by-default coverage % badge step — see
   "Coverage badge setup" below.
 - **`udeps` job** — runs on nightly only: `cargo udeps --workspace
-  --all-features`, checking for unused dependencies. Informational —
-  `continue-on-error: true` on the check step, since cargo-udeps analyzes
-  one feature combination at a time and a dependency only used behind a
-  different feature selection can look unused (a false positive, not a real
-  finding); review its output manually rather than treating a red run as a
-  failure.
+  --all-features`, checking for unused dependencies. Informational — it
+  never gates CI. The check runs with `set +e`; its exit code and output
+  are written to the job summary (last 60 lines) and the step exits 0
+  either way. That gives the same "never fails the build" behavior as
+  `continue-on-error: true` without the yellow "continued error"
+  annotation, and it also covers a failed `cargo-udeps` install (the
+  install step is `continue-on-error` and the check step reports "not
+  installed" instead of failing). cargo-udeps analyzes one feature
+  combination at a time, so a dependency only used behind a different
+  feature selection can look unused (a false positive, not a real
+  finding); review the summary manually. Reproduce locally with:
+  `cargo install cargo-udeps --locked && cargo udeps --workspace
+  --all-features`.
 - **`msrv` job** — installs Rust 1.75 (the workspace's declared
   `rust-version`) and runs `cargo check`/`cargo test` with default features
   only, verifying the MSRV promise actually holds instead of just asserting
   it in docs. Doesn't use `--locked`: the committed `Cargo.lock` is lockfile
-  format v4, which needs Cargo >= 1.78 to read. `performance-tests` is
-  excluded from the `cargo test` step — see the comment in the workflow
-  file for why.
+  format v4, which needs Cargo >= 1.78 to read, so the job deletes it and
+  lets 1.75 regenerate a compatible lock (this only affects the ephemeral
+  CI checkout). `performance-tests` is excluded from the `cargo test` step:
+  its Criterion dev-dependency resolves `clap_lex` 1.1.x, whose manifest
+  requires the edition2024 Cargo feature that 1.75 can't parse. That's a
+  dev-dependency of the benchmark crate, not the library source —
+  `cargo check --workspace` passes on 1.75, and
+  `cargo test --workspace --exclude performance-tests` passes. See the
+  "MSRV" section of the root `README.md` for the same caveat and the
+  local equivalent (delete/rename `Cargo.lock` on 1.75).
 - **`hack` job** — runs on stable only: `cargo hack test --workspace
   --feature-powerset --exclude-features compile-fail`. The `test` job's
   fixed `--features async,no_std,perf,fuzz,edge,snapshot` list only ever

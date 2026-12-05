@@ -10,6 +10,15 @@ on:
 permissions:
   contents: read
 
+# Cancel superseded runs on the same ref so a force-push or rapid
+# follow-up push doesn't leave two workflows fighting over the same
+# artifacts/queries. Scheduled runs are never cancelled — they're
+# deliberately independent of the ref and shouldn't be interrupted by
+# a push during the nightly window.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'schedule' }}
+
 jobs:
   test:
     # Uses an explicit feature list rather than --all-features, deliberately
@@ -213,20 +222,36 @@ jobs:
           components: llvm-tools-preview
       - uses: taiki-e/install-action@cargo-llvm-cov
       - uses: Swatinem/rust-cache@v2
-      - name: generate coverage report
-        run: cargo llvm-cov --workspace --all-features --doctests --html
-      # LCOV is the standard machine-readable coverage format — consumed
-      # by coverage services (codecov, coveralls, ...) and anything that
-      # wants to diff coverage programmatically instead of reading HTML.
-      # A second instrumented run is the cost of having both formats; a
-      # fresh copy of this template can drop either format's run.
+      # LCOV first. cargo-llvm-cov's report runs clear the shared
+      # `target/llvm-cov` directory, so generating the HTML before the
+      # LCOV run leaves the upload step with nothing to archive — CI
+      # showed the verify step passing, then the LCOV run removing
+      # `target/llvm-cov/html` before upload. LCOV is the
+      # machine-readable format consumed by coverage services (codecov,
+      # coveralls, ...) and anything that diffs coverage
+      # programmatically; a second instrumented run is the cost of
+      # having both formats, and a fresh copy can drop either.
       - name: generate lcov report
         run: cargo llvm-cov --workspace --all-features --doctests --lcov --output-path lcov.info
+      # HTML last so it is the final report written. `--output-dir` is
+      # pinned explicitly (default is `target/llvm-cov`, whose `html`
+      # subdirectory `--html` writes to) so the artifact path below can't
+      # silently drift if a future cargo-llvm-cov changes its default
+      # layout. A local run of this exact command produces
+      # `target/llvm-cov/html/index.html`.
+      - name: generate coverage report
+        run: cargo llvm-cov --workspace --all-features --doctests --html --output-dir target/llvm-cov
+      # Fail here, not at upload, if the report is missing: a coverage run
+      # that silently produces no HTML is a broken promise, and a missing
+      # artifact is exactly what `if-no-files-found: error` should surface.
+      - name: verify coverage HTML report
+        run: test -f target/llvm-cov/html/index.html
       - name: upload coverage report
         uses: actions/upload-artifact@v7
         with:
           name: coverage-html
           path: target/llvm-cov/html
+          if-no-files-found: error
       - name: upload lcov report
         uses: actions/upload-artifact@v7
         with:
@@ -256,23 +281,51 @@ jobs:
 
   udeps:
     # Informational only, like `coverage` above — reports unused
-    # dependencies without failing the build (`continue-on-error: true` on
-    # the one step that can actually fail). Feature-gated crates routinely
-    # produce false positives here (cargo-udeps analyzes one feature
-    # combination at a time, and a dependency only used behind a
+    # dependencies without failing the build. Feature-gated crates
+    # routinely produce false positives here (cargo-udeps analyzes one
+    # feature combination at a time, and a dependency only used behind a
     # not-currently-selected feature can look unused), so this is a signal
     # to review manually, not a gate — same reasoning as the `coverage`
     # job's "avoid busywork" scope decision.
+    #
+    # The check runs with `set +e` and writes its exit code and output to
+    # the job summary instead of failing the step. That avoids both a red
+    # workflow and the yellow "continued error" annotation a
+    # `continue-on-error: true` step produces, while keeping the same
+    # "never gates" guarantee if the tool or its install is unavailable.
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - name: Install Rust (nightly)
         uses: dtolnay/rust-toolchain@nightly
-      - uses: taiki-e/install-action@cargo-udeps
-      - uses: Swatinem/rust-cache@v2
-      - name: cargo udeps
-        run: cargo udeps --workspace --all-features
+      # install-action has no `run` to guard, so a failed install is
+      # contained here too; the check step reports it as a summary and
+      # exits 0.
+      - name: install cargo-udeps (informational)
         continue-on-error: true
+        uses: taiki-e/install-action@cargo-udeps
+      - uses: Swatinem/rust-cache@v2
+      - name: cargo udeps (informational — never gates CI)
+        run: |
+          set +e
+          rc=0
+          if command -v cargo-udeps >/dev/null 2>&1; then
+            cargo udeps --workspace --all-features 2>&1 | tee udeps.log
+            rc=${PIPESTATUS[0]}
+          else
+            echo "cargo-udeps is not installed; skipping the check." > udeps.log
+          fi
+          [ -s udeps.log ] || echo "(no output)" > udeps.log
+          {
+            echo "## cargo udeps (informational)"
+            echo ""
+            echo "Exit code: ${rc} — this job never gates CI."
+            echo ""
+            echo '```'
+            tail -n 60 udeps.log
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit 0
 
   msrv:
     # Verifies the *default*-feature build actually compiles under the

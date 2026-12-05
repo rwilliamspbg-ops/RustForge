@@ -7,6 +7,33 @@
 
 RustForge is a modular, easily adoptable Rust test-suite template that scales from basic `cargo test` workflows to compiler-style coverage.
 
+## Template Forge
+
+RustForge is a GitHub Template repository and a `cargo generate` template.
+All three adoption paths are tested in CI (`adoption` job) and locally
+(`just adopt-test`):
+
+| Path | Do this | Result |
+| --- | --- | --- |
+| New repo | GitHub → **Use this template** → **Create a new repository** | A fresh copy of the template, with no history to inherit. |
+| `cargo generate` | `cargo generate --git https://github.com/rwilliamspbg-ops/RustForge.git --name my-test-suite` | The same tree in `./my-test-suite` (add `--directory` to choose the location). |
+| Existing workspace | Copy `Cargo.toml` + `crates/` into the workspace root and merge the seven crate paths into `members` | The category crates join your workspace. Keep the root `[workspace.package]` (`edition`, `rust-version`, `license`) and `[workspace.lints.rust]` tables, or the inherited fields fail to resolve with `workspace.package.edition was not defined`. |
+
+Run `just adopt-test` (or `./scripts/adoption-check.sh`) to execute both
+automated paths end-to-end — a generated copy and a synthetic host
+workspace with `crates/` copied in — and fail if either no longer produces
+a green `cargo test --workspace`. The CI `adoption` job runs the same
+script, so adoption is a tested contract rather than a README claim.
+
+Crate names are intentionally not templated: `core-tests`,
+`syntax-tests`, ... are the test categories, and their names map to the
+`perf`/`fuzz`/`edge` features (`performance-tests`, `fuzz-tests`,
+`edge-cases`) used throughout the docs. This is a virtual workspace with no
+root `[package] name`, so `cargo generate --name` sets the output directory
+only — there is no compiled `RustForge` artifact to leak into an adopted
+project. `README.md` / `CHANGELOG.md` branding is the template's own
+documentation and is the one thing worth editing for your project.
+
 ## Why RustForge?
 
 Most Rust projects eventually build their own test infrastructure —
@@ -21,9 +48,13 @@ point, not a skeleton you fill in yourself.
 - **Truly modular** — seven independent category crates (`syntax`,
   `semantic`, `performance`, `fuzz`, `integration`, `edge-cases`, plus
   shared `core-tests`); adopt only what you need. `cargo test --workspace`
-  pulls in zero extra dependencies by default — heavier tooling (Tokio,
-  Criterion, `proptest`, `trybuild`, `insta`) is opt-in per feature flag,
-  see [Feature Flags](#feature-flags).
+  has no extra *runtime* dependencies by default — heavier tooling
+  (Tokio, Criterion, `proptest`, `trybuild`, `insta`) is opt-in per
+  feature flag, see [Feature Flags](#feature-flags). The one exception
+  is `performance-tests`' Criterion dev-dependency: dev-dependencies
+  can't be feature-gated, so `cargo test --workspace` also builds
+  Criterion and its tree for that crate. That is why the MSRV job
+  excludes `performance-tests` from its test step; see [MSRV](#msrv).
 - **Comprehensive by design** — syntax and compile-fail tests, ownership/
   semantic correctness, Criterion benchmarks with regression guards (plus
   [statistical baseline comparison](docs/performance-regression-testing.md)),
@@ -145,6 +176,19 @@ independently of this template, since those crates set their own MSRV:
   dependency chain (`clap`, `regex`, `plotters`, ...) tracks current stable
   Rust and can exceed 1.75. Use a recent stable toolchain when running
   `cargo bench`.
+
+The committed `Cargo.lock` is format v4, which Cargo 1.75 cannot read
+(`lock file version 4 was found`). The `msrv` job regenerates the
+lockfile with 1.75 before checking; if you're on 1.75 locally and hit
+that error, delete or rename `Cargo.lock` for the run. The job's test
+step also excludes `performance-tests`: its Criterion dev-dependency
+resolves `clap_lex` 1.1.x, whose manifest requires the edition2024 Cargo
+feature that 1.75 doesn't support. That's a dev-dependency of the
+benchmark crate, not the library source — `cargo check --workspace`
+passes on 1.75 with the regenerated lockfile, and
+`cargo test --workspace --exclude performance-tests` passes. Running the
+benchmark crate's tests on 1.75 is not supported; use a recent stable
+toolchain for `cargo bench`.
 
 CI's `test` job runs on stable/beta/nightly with every feature except
 `compile-fail` (see [`ci/README.md`](ci/README.md) for why), so it will
