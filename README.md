@@ -7,6 +7,33 @@
 
 RustForge is a modular, easily adoptable Rust test-suite template that scales from basic `cargo test` workflows to compiler-style coverage.
 
+## Template Forge
+
+RustForge is a GitHub Template repository and a `cargo generate` template.
+All three adoption paths are tested in CI (`adoption` job) and locally
+(`just adopt-test`):
+
+| Path | Do this | Result |
+| --- | --- | --- |
+| New repo | GitHub → **Use this template** → **Create a new repository** | A fresh copy of the template, with no history to inherit. |
+| `cargo generate` | `cargo generate --git https://github.com/rwilliamspbg-ops/RustForge.git --name my-test-suite` | The same tree in `./my-test-suite` (add `--directory` to choose the location). |
+| Existing workspace | Copy `Cargo.toml` + `crates/` into the workspace root and merge the seven crate paths into `members` | The category crates join your workspace. Keep the root `[workspace.package]` (`edition`, `rust-version`, `license`) and `[workspace.lints.rust]` tables, or the inherited fields fail to resolve with `workspace.package.edition was not defined`. |
+
+Run `just adopt-test` (or `./scripts/adoption-check.sh`) to execute both
+automated paths end-to-end — a generated copy and a synthetic host
+workspace with `crates/` copied in — and fail if either no longer produces
+a green `cargo test --workspace`. The CI `adoption` job runs the same
+script, so adoption is a tested contract rather than a README claim.
+
+Crate names are intentionally not templated: `core-tests`,
+`syntax-tests`, ... are the test categories, and their names map to the
+`perf`/`fuzz`/`edge` features (`performance-tests`, `fuzz-tests`,
+`edge-cases`) used throughout the docs. This is a virtual workspace with no
+root `[package] name`, so `cargo generate --name` sets the output directory
+only — there is no compiled `RustForge` artifact to leak into an adopted
+project. `README.md` / `CHANGELOG.md` branding is the template's own
+documentation and is the one thing worth editing for your project.
+
 ## Why RustForge?
 
 Most Rust projects eventually build their own test infrastructure —
