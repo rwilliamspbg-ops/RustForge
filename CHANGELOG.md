@@ -38,6 +38,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   job (everything except `compile-fail`) and runs trybuild on stable
   only, matching the `trybuild` job. CONTRIBUTING.md and the PR template
   were updated to the same commands.
+- Corrected the README/MSRV claims: the default `cargo test --workspace`
+  has no extra *runtime* dependencies but does build
+  `performance-tests`' Criterion dev-dependency (dev-dependencies can't
+  be feature-gated), and the committed v4 `Cargo.lock` is unreadable by
+  Cargo 1.75 — the `msrv` job regenerates it and excludes
+  `performance-tests` from its test step because Criterion resolves
+  edition2024 `clap_lex`. Documented the local equivalent instead of
+  implying full 1.75 `cargo test --workspace` support.
 ## [1.1.0] - 2026-10-14
 
 **RustForge 1.1.0** — Phases 2 and 3 from

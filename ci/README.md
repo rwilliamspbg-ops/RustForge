@@ -101,9 +101,16 @@ CI helpers and notes for running fmt, clippy, tests, and optional nightly jobs.
   `rust-version`) and runs `cargo check`/`cargo test` with default features
   only, verifying the MSRV promise actually holds instead of just asserting
   it in docs. Doesn't use `--locked`: the committed `Cargo.lock` is lockfile
-  format v4, which needs Cargo >= 1.78 to read. `performance-tests` is
-  excluded from the `cargo test` step — see the comment in the workflow
-  file for why.
+  format v4, which needs Cargo >= 1.78 to read, so the job deletes it and
+  lets 1.75 regenerate a compatible lock (this only affects the ephemeral
+  CI checkout). `performance-tests` is excluded from the `cargo test` step:
+  its Criterion dev-dependency resolves `clap_lex` 1.1.x, whose manifest
+  requires the edition2024 Cargo feature that 1.75 can't parse. That's a
+  dev-dependency of the benchmark crate, not the library source —
+  `cargo check --workspace` passes on 1.75, and
+  `cargo test --workspace --exclude performance-tests` passes. See the
+  "MSRV" section of the root `README.md` for the same caveat and the
+  local equivalent (delete/rename `Cargo.lock` on 1.75).
 - **`hack` job** — runs on stable only: `cargo hack test --workspace
   --feature-powerset --exclude-features compile-fail`. The `test` job's
   fixed `--features async,no_std,perf,fuzz,edge,snapshot` list only ever

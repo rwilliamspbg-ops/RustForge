@@ -48,9 +48,13 @@ point, not a skeleton you fill in yourself.
 - **Truly modular** — seven independent category crates (`syntax`,
   `semantic`, `performance`, `fuzz`, `integration`, `edge-cases`, plus
   shared `core-tests`); adopt only what you need. `cargo test --workspace`
-  pulls in zero extra dependencies by default — heavier tooling (Tokio,
-  Criterion, `proptest`, `trybuild`, `insta`) is opt-in per feature flag,
-  see [Feature Flags](#feature-flags).
+  has no extra *runtime* dependencies by default — heavier tooling
+  (Tokio, Criterion, `proptest`, `trybuild`, `insta`) is opt-in per
+  feature flag, see [Feature Flags](#feature-flags). The one exception
+  is `performance-tests`' Criterion dev-dependency: dev-dependencies
+  can't be feature-gated, so `cargo test --workspace` also builds
+  Criterion and its tree for that crate. That is why the MSRV job
+  excludes `performance-tests` from its test step; see [MSRV](#msrv).
 - **Comprehensive by design** — syntax and compile-fail tests, ownership/
   semantic correctness, Criterion benchmarks with regression guards (plus
   [statistical baseline comparison](docs/performance-regression-testing.md)),
@@ -172,6 +176,19 @@ independently of this template, since those crates set their own MSRV:
   dependency chain (`clap`, `regex`, `plotters`, ...) tracks current stable
   Rust and can exceed 1.75. Use a recent stable toolchain when running
   `cargo bench`.
+
+The committed `Cargo.lock` is format v4, which Cargo 1.75 cannot read
+(`lock file version 4 was found`). The `msrv` job regenerates the
+lockfile with 1.75 before checking; if you're on 1.75 locally and hit
+that error, delete or rename `Cargo.lock` for the run. The job's test
+step also excludes `performance-tests`: its Criterion dev-dependency
+resolves `clap_lex` 1.1.x, whose manifest requires the edition2024 Cargo
+feature that 1.75 doesn't support. That's a dev-dependency of the
+benchmark crate, not the library source — `cargo check --workspace`
+passes on 1.75 with the regenerated lockfile, and
+`cargo test --workspace --exclude performance-tests` passes. Running the
+benchmark crate's tests on 1.75 is not supported; use a recent stable
+toolchain for `cargo bench`.
 
 CI's `test` job runs on stable/beta/nightly with every feature except
 `compile-fail` (see [`ci/README.md`](ci/README.md) for why), so it will
